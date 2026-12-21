@@ -94,6 +94,30 @@ meaning and adapters:
 
 Those packages translate external-system evidence into this neutral vocabulary.
 
+## Health checks
+
+`@absolutejs/handoff/health` gives `@absolutejs/health` described checks, all for the team.
+
+```ts
+import { createHealthChecker } from "@absolutejs/health";
+import { createHandoffHealthChecks } from "@absolutejs/handoff/health";
+
+const checker = createHealthChecker({
+  checks: createHandoffHealthChecks({ store }),
+});
+```
+
+Nothing to wire: `createHandoffRecorder` records each delivery to the store and the observer, which it returns rather than throws, and each summary that finds a contradiction. Messages name services and operations only, never a correlation id, reference or message.
+
+| Check                    | Fails or warns when                                                                                                                          |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `handoff_store`          | Evidence can't be saved or read. 3 in a row, or half of 5 or more, fails; missing tables fail at once.                                       |
+| `handoff_observer`       | The observer fails.                                                                                                                          |
+| `handoff_contradictions` | Summaries find customers reporting a different outcome than the service. Warns, never fails.                                                 |
+| `handoff_unsettled`      | With a `store` that has `unsettled`: handoffs have gone without an authoritative outcome longer than `settleWithinMs` (1 h, or per service). |
+
+`unsettled` is optional on `HandoffStore`: `memoryHandoffStore` has it, and a store of your own can implement it with a query, or with `unsettledIn` over its evidence. The store is read rather than each process's memory, so a callback that lands on another server still settles its handoff. Options: `windowMs` (15 min), `failAfter` (3), `graceMs` (2 min), `store`, `settleWithinMs`, `exclude`, `describe` and `group`. `@absolutejs/health` is an optional peer.
+
 ## License
 
-MIT
+BSL 1.1 (Business Source License), changing to Apache 2.0 on December 9, 2030. Production use is permitted except offering it as a hosted integration monitoring or external-work reconciliation service; see `LICENSE`.
