@@ -5,6 +5,36 @@
 		{
 			"changes": [
 				{
+					"detail": "`@absolutejs/handoff/health` exports `createHandoffHealthChecks` for `@absolutejs/health`. The recorder returns a failed store or observer delivery rather than throwing, so those failures were silent; now `handoff_store` and `handoff_observer` show them (missing tables fail at once), and `handoff_contradictions` warns when summaries find customers reporting a different outcome than the service. Given a store with `unsettled`, `handoff_unsettled` warns on handoffs that have gone without an authoritative outcome longer than `settleWithinMs` (1 h, or per service). Messages name services and operations only. `@absolutejs/health` is an optional peer.",
+					"kind": "added",
+					"summary": "Health checks for the evidence store, the observer, contradictions and unsettled handoffs",
+					"symbols": [
+						"createHandoffHealthChecks"
+					]
+				},
+				{
+					"detail": "The README said the package was MIT; it has been BSL 1.1 since it was relicensed, as `LICENSE` and package.json say. The README now says so, with the change date and the hosted-service restriction.",
+					"kind": "fixed",
+					"summary": "The README states the license the package is under"
+				},
+				{
+					"detail": "`HandoffStore` gains an optional `unsettled({ before })`, returning per service and operation the handoffs first seen before that time with no `succeeded` or `failed` from an authoritative source. `memoryHandoffStore` implements it, and `unsettledIn` computes it over a list of evidence for a store of your own. Existing stores keep working without it.",
+					"kind": "added",
+					"summary": "Stores can report handoffs that never settled",
+					"symbols": [
+						"HandoffStore",
+						"HandoffUnsettled",
+						"unsettledIn",
+						"memoryHandoffStore"
+					]
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.2.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Builds its manifest with typebox 1.x, which @absolutejs/manifest 0.10 requires; with @sinclair/typebox, its settings schema was not recognised as a TypeBox schema",
 					"symbols": [

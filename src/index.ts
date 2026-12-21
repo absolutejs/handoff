@@ -7,6 +7,12 @@
  * outcomes separate from authoritative external evidence.
  */
 
+import {
+  recordHandoffFailure,
+  recordHandoffProblem,
+  recordHandoffSuccess,
+} from "./healthLog";
+
 export const HANDOFF_CORRELATION_KEY = "absolute_handoff_correlation";
 
 export type HandoffEvidenceSource =
@@ -59,8 +65,25 @@ export type HandoffMetrics = {
   bySource: Record<HandoffEvidenceSource, number>;
 };
 
+/** Handoffs, counted by service and operation, that started before a time
+ *  and have no authoritative final outcome yet. */
+export type HandoffUnsettled = {
+  count: number;
+  oldestAt: number;
+  operation: string;
+  service: string;
+};
+
 export type HandoffStore = {
   append(evidence: HandoffEvidence): Promise<void> | void;
+  /**
+   * Handoffs first seen before `before` with no `succeeded` or `failed` from
+   * an authoritative source (`external_api`, `callback`, `reconciliation`),
+   * for the health check that finds work never heard back from. Optional.
+   */
+  unsettled?(input: {
+    before: number;
+  }): Promise<HandoffUnsettled[]> | HandoffUnsettled[];
   list(input: {
     correlationId: string;
     operation?: string;
@@ -230,7 +253,55 @@ export const memoryHandoffStore = (
           (operation === undefined || item.operation === operation) &&
           (service === undefined || item.service === service),
       ),
+    unsettled: ({ before }) => unsettledIn(evidence, before),
   };
+};
+
+/** Count handoffs never settled by authoritative evidence, for a store that
+ *  can list its evidence. */
+export const unsettledIn = (
+  evidence: readonly HandoffEvidence[],
+  before: number,
+): HandoffUnsettled[] => {
+  const handoffs = new Map<
+    string,
+    { firstAt: number; operation: string; service: string; settled: boolean }
+  >();
+  for (const item of evidence) {
+    const id = JSON.stringify([
+      item.service,
+      item.operation,
+      item.correlationId,
+    ]);
+    const seen = handoffs.get(id) ?? {
+      firstAt: item.at,
+      operation: item.operation,
+      service: item.service,
+      settled: false,
+    };
+    seen.firstAt = Math.min(seen.firstAt, item.at);
+    if (
+      AUTHORITATIVE_SOURCES.has(item.source) &&
+      TERMINAL_OUTCOMES.has(item.outcome)
+    )
+      seen.settled = true;
+    handoffs.set(id, seen);
+  }
+  const groups = new Map<string, HandoffUnsettled>();
+  for (const handoff of handoffs.values()) {
+    if (handoff.settled || handoff.firstAt >= before) continue;
+    const id = JSON.stringify([handoff.service, handoff.operation]);
+    const group = groups.get(id) ?? {
+      count: 0,
+      oldestAt: handoff.firstAt,
+      operation: handoff.operation,
+      service: handoff.service,
+    };
+    group.count += 1;
+    group.oldestAt = Math.min(group.oldestAt, handoff.firstAt);
+    groups.set(id, group);
+  }
+  return [...groups.values()];
 };
 
 export const createHandoffRecorder = (
@@ -271,6 +342,9 @@ export const createHandoffRecorder = (
       counters.recorded += 1;
       counters.byOutcome[evidence.outcome] += 1;
       counters.bySource[evidence.source] += 1;
+      // Each delivery is recorded for `@absolutejs/handoff/health`: a failed
+      // one is returned, never thrown, so the log is where it shows.
+      const key = `${evidence.service}:${evidence.operation}`;
       for (const [sink, write] of [
         ["store", () => options.store?.append(evidence)],
         ["observer", () => options.observer?.(evidence)],
@@ -278,19 +352,35 @@ export const createHandoffRecorder = (
         if (delivered[sink] === "skipped") continue;
         try {
           await write();
+          recordHandoffSuccess(sink, key);
         } catch (error) {
           delivered[sink] = "failed";
           counters.sinkErrors += 1;
           errors.push(errorOf(error));
+          recordHandoffFailure(sink, key, error);
         }
       }
 
       return { delivered, errors, evidence };
     },
     summary: async (input) => {
-      const evidence = (await options.store?.list(input)) ?? [];
+      const key = `${input.service ?? "*"}:${input.operation ?? "*"}`;
+      let evidence: HandoffEvidence[];
+      try {
+        evidence = (await options.store?.list(input)) ?? [];
+        if (options.store) recordHandoffSuccess("store", key);
+      } catch (error) {
+        recordHandoffFailure("store", key, error);
+        throw error;
+      }
       const summary = summarizeHandoff(evidence);
       if (summary.contradiction) counters.contradictions += 1;
+      if (summary.latest) {
+        const found = `${summary.service}:${summary.operation}`;
+        if (summary.contradiction)
+          recordHandoffProblem("summary", found, "contradiction");
+        else recordHandoffSuccess("summary", found);
+      }
 
       return summary;
     },
