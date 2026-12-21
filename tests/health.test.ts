@@ -94,6 +94,46 @@ describe("handoff health", () => {
     expect(result.message).toContain("have the migrations run?");
   });
 
+  test("a database that refuses the login fails the store at once", async () => {
+    for (const refused of [
+      Object.assign(new Error("password authentication failed"), {
+        code: "28P01",
+      }),
+      new Error('password authentication failed for user "app"'),
+    ]) {
+      clearHandoffHealthLog();
+      const recorder = createHandoffRecorder({
+        store: {
+          append: () => {
+            throw refused;
+          },
+          list: () => [],
+        },
+      });
+      await recorder.record(evidence());
+      const result = await run("handoff_store");
+      expect(result.status).toBe("fail");
+      expect(result.message).toContain("refuses the app's credentials");
+    }
+  });
+
+  test("a role without permission reads as the role, not the login", async () => {
+    const recorder = createHandoffRecorder({
+      store: {
+        append: () => {
+          throw Object.assign(new Error("permission denied for table"), {
+            code: "42501",
+          });
+        },
+        list: () => [],
+      },
+    });
+    await recorder.record(evidence());
+    expect((await run("handoff_store")).message).toContain(
+      "refuses the app's role",
+    );
+  });
+
   test("a failing observer fails its own check, not the store's", async () => {
     const recorder = createHandoffRecorder({
       observer: () => {

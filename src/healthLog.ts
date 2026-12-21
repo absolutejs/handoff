@@ -14,6 +14,7 @@ export type HandoffFailureKind =
   | "busy"
   | "conflict"
   | "contradiction"
+  | "credentials"
   | "down"
   | "error"
   | "full"
@@ -169,6 +170,8 @@ const sqlStateOf = (error: unknown) =>
 
 const SQL_STATES: ReadonlyArray<[RegExp, HandoffFailureKind]> = [
   [/^42P01$|^42703$|^42883$/u, "schema"],
+  // Class 28: the database refused the login (wrong password, no such role).
+  [/^28/u, "credentials"],
   [/^42501$/u, "permission"],
   [/^25006$/u, "readonly"],
   [/^57014$/u, "timeout"],
@@ -203,6 +206,12 @@ const kindOf = (error: unknown): HandoffFailureKind => {
     )
   )
     return "down";
+  if (
+    status === 401 ||
+    status === 403 ||
+    /unauthori[sz]ed|forbidden|password authentication failed/iu.test(text)
+  )
+    return "credentials";
   if (status === 429) return "busy";
   if (status >= 400 && status < 500) return "rejected";
   return "error";

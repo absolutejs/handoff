@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "A database that refuses the login (SQL state class 28 such as 28P01, a 'password authentication failed' message, or HTTP 401/403) is a new credentials failure kind that fails handoff_store at once. A role without permission (42501) now says the store refuses the app's role, not its credentials"
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.2.1"
+		},
+		{
+			"changes": [
+				{
 					"detail": "`@absolutejs/handoff/health` exports `createHandoffHealthChecks` for `@absolutejs/health`. The recorder returns a failed store or observer delivery rather than throwing, so those failures were silent; now `handoff_store` and `handoff_observer` show them (missing tables fail at once), and `handoff_contradictions` warns when summaries find customers reporting a different outcome than the service. Given a store with `unsettled`, `handoff_unsettled` warns on handoffs that have gone without an authoritative outcome longer than `settleWithinMs` (1 h, or per service). Messages name services and operations only. `@absolutejs/health` is an optional peer.",
 					"kind": "added",
 					"summary": "Health checks for the evidence store, the observer, contradictions and unsettled handoffs",

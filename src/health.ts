@@ -74,8 +74,11 @@ const DEFAULT_SETTLE_MS = HOUR;
 const BROKEN_SHARE = 0.5;
 const ATTEMPTS_TO_JUDGE = 5;
 
-/* Missing tables stop every write until migrations run. */
-const LASTING: readonly HandoffHealthEvent["kind"][] = ["schema"];
+/* A refused login or missing tables stop every write until fixed. */
+const LASTING: readonly HandoffHealthEvent["kind"][] = [
+  "credentials",
+  "schema",
+];
 const REASONS: Partial<Record<HandoffFailureKind, string>> = {
   busy: ": it has no capacity to spare",
   conflict: ": writes keep colliding",
@@ -83,7 +86,8 @@ const REASONS: Partial<Record<HandoffFailureKind, string>> = {
     ": customers saw a different outcome than the service reported",
   down: ": it can't be reached",
   full: ": it is out of space",
-  permission: ": it refuses the app's credentials",
+  credentials: ": it refuses the app's credentials",
+  permission: ": it refuses the app's role",
   readonly: ": it only accepts reads",
   rejected: ": it refuses the request",
   schema: ": its tables are missing or out of date (have the migrations run?)",
