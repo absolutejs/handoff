@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/handoff",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Correlation, evidence, reconciliation, and visibility primitives for work handed to external systems.",
   "type": "module",
   "license": "BUSL-1.1",
